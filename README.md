@@ -115,7 +115,12 @@ Release APK output:
 app/build/outputs/apk/release/app-release.apk
 ```
 
-The repository's GitHub Actions workflow runs unit tests, builds both APK variants, uploads artifacts, and publishes a release when a `v*` tag is pushed.
+The repository's GitHub Actions workflow runs the same command (unit tests, lint, both APK variants) on every push and pull request with a read-only token, and uploads the APKs plus test/lint reports as workflow artifacts. Pushing a `v*` tag also runs a separate release job that:
+
+1. fails unless the tag equals `v<versionName>` and `RELEASE_NOTES.md` has a matching `# v<versionName>` section;
+2. rebuilds the release APK and publishes it with that section as the GitHub Release body (the debuggable debug APK stays a workflow artifact only).
+
+Dependabot proposes monthly GitHub Actions and Gradle updates. Kotlin is excluded because Kotlin 2.x also needs the Compose compiler Gradle plugin migration.
 
 ## Manual validation checklist
 
@@ -136,4 +141,15 @@ See [AI_USAGE.md](AI_USAGE.md) for the repository's AI-agent workflow, architect
 
 ## License and test signing
 
-The debug and release APKs use the committed test signing configuration for device testing. It is not a production Play Store signing key.
+The debug and release APKs use the committed test signing configuration for device testing. It is not a production Play Store signing key: its password is public, so anyone can sign an APK that installs over a test-signed build.
+
+To sign tagged releases with a private key, add these repository secrets. The release job then uses them automatically; without them it falls back to the test key and logs a warning.
+
+| Secret | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.jks` |
+| `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Key alias |
+| `RELEASE_KEY_PASSWORD` | Key password |
+
+Locally, set `RELEASE_KEYSTORE_PATH` plus the three password/alias variables to the same effect. Switching keys changes the APK signature, so devices with a test-signed build must uninstall it before installing a privately signed one.

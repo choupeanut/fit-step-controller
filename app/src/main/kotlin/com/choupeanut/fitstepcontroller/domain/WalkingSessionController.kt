@@ -57,13 +57,14 @@ class WalkingSessionController(
     private val chunkDuration: Duration = Duration.ofSeconds(60),
     private val now: () -> Instant = { Instant.now() },
     private val store: WalkingSessionStore = InMemoryWalkingSessionStore(),
-    private val retryDelaysMillis: List<Long> = listOf(2_000L, 5_000L, 10_000L),
+    /** Delay before each retry; [MAX_WRITE_ATTEMPTS] attempts need one fewer delay. */
+    private val retryDelaysMillis: List<Long> = listOf(2_000L, 5_000L),
     private val retryDelay: suspend (Long) -> Unit = { millis -> delay(millis) },
 ) {
     init {
         require(chunkDuration.toMillis() > 0) { "chunkDuration must be positive" }
-        require(retryDelaysMillis.size == MAX_WRITE_ATTEMPTS) {
-            "retryDelaysMillis must contain exactly $MAX_WRITE_ATTEMPTS entries"
+        require(retryDelaysMillis.size >= MAX_WRITE_ATTEMPTS - 1) {
+            "retryDelaysMillis must contain at least ${MAX_WRITE_ATTEMPTS - 1} entries"
         }
         require(retryDelaysMillis.all { it >= 0 }) { "retry delays must not be negative" }
     }
@@ -233,12 +234,13 @@ class WalkingSessionController(
         return snapshot()
     }
 
-    fun fail(error: Throwable): WalkingSessionSnapshot = fail(error.message ?: error::class.simpleName.orEmpty())
-
+    /** Fails an active session. A completed or stopped session keeps its terminal state. */
     fun fail(error: String): WalkingSessionSnapshot {
         val current = requireSession()
-        session = current.copy(state = WalkingSessionState.FAILED, error = error)
-        persist()
+        if (current.state == WalkingSessionState.RUNNING || current.state == WalkingSessionState.PAUSED) {
+            session = current.copy(state = WalkingSessionState.FAILED, error = error)
+            persist()
+        }
         return snapshot()
     }
 
@@ -267,8 +269,10 @@ class WalkingSessionController(
                     nextChunkIndex = pending.chunkIndex + 1,
                     lastConfirmedAt = confirmedAt,
                     // A restored pending chunk may be hours old. The cursor must remain now.
+                    // Otherwise the next chunk starts where this one ended, so write latency
+                    // and retries neither leave a gap nor compress steps into a shorter interval.
                     lastTickAt = nextCursor,
-                    cadenceStartedAt = confirmedAt,
+                    cadenceStartedAt = nextCursor,
                     error = null,
                 )
                 lastInterval = pending.interval

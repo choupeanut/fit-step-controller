@@ -21,7 +21,8 @@ Health Connect is the only write target. Google Fit is treated as an optional co
 - `StepAvailabilityPlanner`: pure interval union, empty-window, theoretical capacity, and oldest-first allocation logic.
 - `WalkingSessionController`: durable state machine with pending chunks, retries, pause/resume, dynamic speed accrual, ETA, and a five-hour limit.
 - `WalkingSessionService`: `dataSync` foreground service that writes verified 60-second chunks, remains active after the app task is removed, restores sticky sessions, and holds a bounded `PARTIAL_WAKE_LOCK` while running. It also handles Android 15 timeout.
-- Compose UI: requests Health Connect permissions, restores persisted progress, exposes Mode 2 availability/capacity and backfill progress, and applies Mode 1 speed changes live.
+- `FitStepViewModel`: owns screen state, validates Mode 1 inputs, sends service commands, and runs Mode 2/direct writes in `viewModelScope`, so rotation or other configuration changes cannot cancel a batch. It re-checks Health Connect permissions on every resume.
+- Compose UI (`MainActivity`): requests Health Connect permissions, renders persisted progress, Mode 2 availability/capacity and backfill progress, and applies Mode 1 speed changes live.
 
 ## Verification
 

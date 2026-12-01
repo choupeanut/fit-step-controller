@@ -54,13 +54,4 @@ class StepPlannerTest {
         assertThat(interval.end).isEqualTo(fixedNow)
         assertThat(interval.start).isEqualTo(fixedNow.minusSeconds(1_200))
     }
-
-    @Test
-    fun nextWalkingChunkStopsAtTarget() {
-        val plan = planner.createWalkingPlan(WalkingPlanInput(speedKmh = 6.0, targetSteps = 10, strideMeters = 0.75))
-        val interval = planner.nextWalkingChunk(plan, alreadyWritten = 9, chunkDuration = Duration.ofSeconds(30), now = fixedNow)
-
-        assertThat(interval?.count).isEqualTo(1)
-        assertThat(planner.nextWalkingChunk(plan, alreadyWritten = 10, chunkDuration = Duration.ofSeconds(30), now = fixedNow)).isNull()
-    }
 }

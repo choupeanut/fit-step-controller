@@ -87,26 +87,6 @@ class StepPlanner(
         return StepWriteInterval(start = start, end = endingAt, count = steps)
     }
 
-    fun nextWalkingChunk(
-        plan: WalkingPlan,
-        alreadyWritten: Long,
-        chunkDuration: Duration,
-        now: Instant = clock(),
-    ): StepWriteInterval? {
-        require(chunkDuration.toMillis() > 0) { "chunkDuration must be positive" }
-        if (alreadyWritten >= plan.targetSteps) return null
-
-        val remaining = plan.targetSteps - alreadyWritten
-        val chunkSteps = minOf(
-            remaining,
-            max(1, (plan.stepsPerSecond * chunkDuration.toMillis() / 1000.0).roundToLong())
-        )
-        val actualDurationMillis = max(1000, (chunkSteps / plan.stepsPerSecond * 1000).roundToLong())
-        val end = now
-        val start = end.minusMillis(actualDurationMillis)
-        return StepWriteInterval(start = start, end = end, count = chunkSteps)
-    }
-
     companion object {
         const val MIN_SPEED_KMH = 3.0
         const val MAX_SPEED_KMH = 12.0

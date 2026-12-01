@@ -104,6 +104,60 @@ class WalkingSessionControllerTest {
         assertThat(controller.updateSpeed(10.0).currentSpeedKmh).isEqualTo(10.0)
     }
 
+    @Test
+    fun slowWriteDoesNotLeaveGapOrCompressNextChunk() = runTest {
+        val epoch = Instant.parse("2026-05-04T08:00:00Z")
+        var current = epoch
+        val fake = FakeStepWriter()
+        // Each write takes 7 seconds of wall time (IPC latency or retries).
+        val slowWriter = object : StepWriter by fake {
+            override suspend fun writeAndVerify(request: StepWriteRequest): VerifiedStepWrite {
+                current = current.plusSeconds(7)
+                return fake.writeAndVerify(request)
+            }
+        }
+        val controller = WalkingSessionController(
+            planner = StepPlanner(),
+            writer = slowWriter,
+            chunkDuration = Duration.ofSeconds(60),
+            now = { current },
+            retryDelaysMillis = listOf(0L, 0L),
+        )
+        controller.start(WalkingPlanInput(speedKmh = 6.0, targetSteps = 1_000, strideMeters = 0.75))
+
+        current = epoch.plusSeconds(60)
+        controller.tick()
+        current = epoch.plusSeconds(127)
+        controller.tick()
+
+        val (first, second) = fake.allIntervals()
+        assertThat(second.start).isEqualTo(first.end)
+        // 60 s at 6 km/h with a 0.75 m stride is 133.3 steps; the second chunk must
+        // keep that density instead of squeezing 67 s of steps into 60 s.
+        assertThat(second.count).isEqualTo(149L)
+        assertThat(Duration.between(second.start, second.end).seconds).isEqualTo(67L)
+    }
+
+    @Test
+    fun failDoesNotOverwriteCompletedSession() = runTest {
+        var current = Instant.parse("2026-05-04T08:00:00Z")
+        val controller = WalkingSessionController(
+            planner = StepPlanner(),
+            writer = FakeStepWriter(),
+            chunkDuration = Duration.ofSeconds(30),
+            now = { current },
+            retryDelaysMillis = listOf(0L, 0L),
+        )
+        controller.start(WalkingPlanInput(speedKmh = 6.0, targetSteps = 10, strideMeters = 0.75))
+        current = current.plusSeconds(30)
+        assertThat(controller.tick().state).isEqualTo(WalkingSessionState.COMPLETED)
+
+        val afterTimeout = controller.fail("Android dataSync foreground service timeout")
+
+        assertThat(afterTimeout.state).isEqualTo(WalkingSessionState.COMPLETED)
+        assertThat(afterTimeout.error).isNull()
+    }
+
     private class FailingOnceStepWriter : StepWriter {
         val requests = mutableListOf<StepWriteRequest>()
 

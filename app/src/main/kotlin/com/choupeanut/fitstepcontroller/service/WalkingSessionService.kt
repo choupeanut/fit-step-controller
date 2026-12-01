@@ -3,6 +3,7 @@ package com.choupeanut.fitstepcontroller.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -41,12 +42,14 @@ class WalkingSessionService : Service() {
     /** Preserves the order of lifecycle commands received by onStartCommand. */
     private var commandTail: Job? = null
     private var cpuWakeLock: PowerManager.WakeLock? = null
+    /**
+     * The startId the running loop passes to stopSelf. Speed updates also advance the
+     * service's latest startId, so they hand theirs to the loop; otherwise stopSelf(oldId)
+     * is a no-op and a finished session keeps its foreground service alive.
+     */
+    @Volatile private var loopStartId = 0
 
     private val sessionStore by lazy { SharedPreferencesWalkingSessionStore(this) }
-
-    override fun onCreate() {
-        super.onCreate()
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -73,7 +76,7 @@ class WalkingSessionService : Service() {
         job?.cancel()
         enqueueCommand {
             try {
-                failAndPublish("Android dataSync foreground service timeout")
+                failAndPublish("已達 Android 前景服務（dataSync）時間上限")
             } catch (_: CancellationException) {
                 return@enqueueCommand
             } finally {
@@ -85,7 +88,7 @@ class WalkingSessionService : Service() {
 
     private fun startSession(intent: Intent, startId: Int) {
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Preparing walking session"))
+        startForeground(NOTIFICATION_ID, notification("正在準備步行"))
 
         val speed = intent.getDoubleExtra(EXTRA_SPEED_KMH, 5.0)
         val target = intent.getLongExtra(EXTRA_TARGET_STEPS, 1000L)
@@ -104,7 +107,7 @@ class WalkingSessionService : Service() {
             } catch (cancelled: CancellationException) {
                 return@enqueueCommand
             } catch (failure: Throwable) {
-                failAndPublish(failure.message ?: "Unable to start walking session")
+                failAndPublish(failure.message ?: "無法開始步行")
                 stopSelf(startId)
             }
         }
@@ -112,7 +115,7 @@ class WalkingSessionService : Service() {
 
     private fun restoreSession(startId: Int) {
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Restoring walking session"))
+        startForeground(NOTIFICATION_ID, notification("正在恢復步行"))
         enqueueCommand {
             try {
                 val restored = sessionMutex.withLock {
@@ -132,7 +135,7 @@ class WalkingSessionService : Service() {
             } catch (cancelled: CancellationException) {
                 return@enqueueCommand
             } catch (failure: Throwable) {
-                failAndPublish(failure.message ?: "Unable to restore walking session")
+                failAndPublish(failure.message ?: "無法恢復步行")
                 stopSelf(startId)
             }
         }
@@ -140,7 +143,7 @@ class WalkingSessionService : Service() {
 
     private fun resumeSession(startId: Int) {
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Resuming walking session"))
+        startForeground(NOTIFICATION_ID, notification("正在繼續步行"))
         enqueueCommand {
             try {
                 stopLoopAndJoin()
@@ -166,7 +169,7 @@ class WalkingSessionService : Service() {
             } catch (cancelled: CancellationException) {
                 return@enqueueCommand
             } catch (failure: Throwable) {
-                failAndPublish(failure.message ?: "Unable to resume walking session")
+                failAndPublish(failure.message ?: "無法繼續步行")
                 stopSelf(startId)
             }
         }
@@ -185,7 +188,7 @@ class WalkingSessionService : Service() {
             } catch (cancelled: CancellationException) {
                 return@enqueueCommand
             } catch (failure: Throwable) {
-                failAndPublish(failure.message ?: "Unable to stop walking session")
+                failAndPublish(failure.message ?: "無法停止步行")
             } finally {
                 releaseCpuWakeLock()
                 stopSelf(startId)
@@ -208,11 +211,21 @@ class WalkingSessionService : Service() {
             } catch (failure: Throwable) {
                 // A rejected speed (for example one that would exceed the five-hour
                 // cap) must not fail the active session; leave the prior speed intact.
-                publishError(failure.message ?: "Unable to update walking speed")
+                publishError(
+                    if (failure is IllegalArgumentException) {
+                        "此速度會讓總時間超過 5 小時上限，已維持原速度"
+                    } else {
+                        failure.message ?: "無法調整速度"
+                    }
+                )
             } finally {
-                // ACTION_UPDATE_SPEED is normally sent while the loop is already
-                // active. If no session exists, do not keep a foreground service alive.
-                if (sessionStore.load() == null) stopSelf(startId)
+                val running = sessionMutex.withLock {
+                    (sessionStore.load()?.state == WalkingSessionState.RUNNING).also { running ->
+                        if (running) loopStartId = startId
+                    }
+                }
+                // No running loop will stop the service for this startId, so stop it here.
+                if (!running) stopSelf(startId)
             }
         }
     }
@@ -232,7 +245,7 @@ class WalkingSessionService : Service() {
             } catch (cancelled: CancellationException) {
                 return@enqueueCommand
             } catch (failure: Throwable) {
-                failAndPublish(failure.message ?: "Unable to pause walking session")
+                failAndPublish(failure.message ?: "無法暫停步行")
             } finally {
                 // A paused session is durable and can be resumed by a new foreground start.
                 releaseCpuWakeLock()
@@ -243,6 +256,7 @@ class WalkingSessionService : Service() {
 
     private fun launchLoop(startId: Int) {
         job?.cancel()
+        loopStartId = startId
         job = scope.launch {
             while (true) {
                 delay(TICK_INTERVAL_MILLIS)
@@ -253,9 +267,9 @@ class WalkingSessionService : Service() {
                 } catch (cancelled: CancellationException) {
                     return@launch
                 } catch (failure: Throwable) {
-                    failAndPublish(failure.message ?: "Walking session failed")
+                    failAndPublish(failure.message ?: "步行寫入失敗")
                     releaseCpuWakeLock()
-                    stopSelf(startId)
+                    stopSelf(loopStartId)
                     return@launch
                 }
                 if (snapshot.state == WalkingSessionState.COMPLETED ||
@@ -263,7 +277,7 @@ class WalkingSessionService : Service() {
                     snapshot.state == WalkingSessionState.STOPPED
                 ) {
                     releaseCpuWakeLock()
-                    stopSelf(startId)
+                    stopSelf(loopStartId)
                     return@launch
                 }
             }
@@ -304,12 +318,7 @@ class WalkingSessionService : Service() {
                 null
             }
         }
-        if (snapshot != null) publishProgress(snapshot) else {
-            getSystemService(NotificationManager::class.java).notify(
-                NOTIFICATION_ID,
-                notification("Failed: $message"),
-            )
-        }
+        if (snapshot != null) publishProgress(snapshot) else notifyFailure(message)
     }
 
     private suspend fun stopLoopAndJoin() {
@@ -327,12 +336,13 @@ class WalkingSessionService : Service() {
     private fun publishProgress(snapshot: WalkingSessionSnapshot) {
         updateCpuWakeLock(snapshot.state)
         val target = snapshot.plan.targetSteps
-        val percent = (snapshot.confirmedSteps * 100 / target).coerceIn(0, 100)
-        val state = snapshot.state.name.replace('_', ' ')
+        // Int, not Long: the UI reads it with getIntExtra, which returns 0 for a Long extra.
+        val percent = (snapshot.confirmedSteps * 100 / target).toInt().coerceIn(0, 100)
+        val state = snapshot.state.name
         getSystemService(NotificationManager::class.java).notify(
             NOTIFICATION_ID,
             notification(
-                "$state: ${snapshot.confirmedSteps}/$target steps ($percent%) · " +
+                "${localizedWalkingState(state)}：${snapshot.confirmedSteps}/$target 步（$percent%）· " +
                     "${"%.1f".format(snapshot.currentSpeedKmh)} km/h"
             ),
         )
@@ -356,10 +366,7 @@ class WalkingSessionService : Service() {
     private fun publishError(message: String) {
         val current = sessionStore.load()
         if (current == null) {
-            getSystemService(NotificationManager::class.java).notify(
-                NOTIFICATION_ID,
-                notification("Failed: $message"),
-            )
+            notifyFailure(message)
             return
         }
         val remainingSteps = (
@@ -420,14 +427,26 @@ class WalkingSessionService : Service() {
         }
     }
 
-    private fun notification(text: String): Notification {
+    /** A failure without a session is not a running service state, so it stays dismissable. */
+    private fun notifyFailure(message: String) {
+        getSystemService(NotificationManager::class.java).notify(
+            NOTIFICATION_ID,
+            notification("失敗：$message", ongoing = false),
+        )
+    }
+
+    private fun notification(text: String, ongoing: Boolean = true): Notification {
+        val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+            PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_paw)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
+            .setContentIntent(openApp)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOnlyAlertOnce(true)
-            .setOngoing(true)
+            .setOngoing(ongoing)
             .build()
     }
 
@@ -499,4 +518,16 @@ class WalkingSessionService : Service() {
             }
         }
     }
+}
+
+/** User-facing label for a walking state name; shared by the notification and the UI. */
+internal fun localizedWalkingState(state: String): String = when (state.uppercase()) {
+    "STARTING" -> "準備中"
+    "RUNNING" -> "執行中"
+    "PAUSED" -> "已暫停"
+    "STOPPED" -> "已停止"
+    "COMPLETED" -> "已完成"
+    "FAILED", "ERROR" -> "發生錯誤"
+    "IDLE" -> "尚未開始"
+    else -> state
 }
