@@ -21,7 +21,8 @@ The app is a Health Connect test client for verified step records. AI changes mu
 | `domain/WalkingSessionController.kt` | Durable Mode 1 state machine and dynamic speed accrual | Never backfill paused/process-downtime intervals; preserve pending IDs. |
 | `data/HealthConnectStepWriter.kt` | Health Connect reads, writes, pagination, exact verification, Mode 2 batch | Use all-source raw reads for availability and app-origin reads for verification. |
 | `service/WalkingSessionService.kt` | Foreground service, commands, notification, wake lock, restoration | Keep `START_STICKY`, `stopWithTask=false`, timeout handling, and release resources on every terminal path. |
-| `MainActivity.kt` | Compose permission flow, Mode 1 controls, Mode 2 scan/backfill UI | Disable unsafe inputs while a session/batch is active and show provider errors honestly. |
+| `FitStepViewModel.kt` | Screen state, input validation, service commands, Mode 2/direct Health Connect calls | Keep long-running work in `viewModelScope` so it survives configuration changes; re-check permissions on resume. |
+| `MainActivity.kt` | Compose permission launchers and rendering only | Disable unsafe inputs while a session/batch is active and show provider errors honestly. |
 
 ## Mode 1 rules
 

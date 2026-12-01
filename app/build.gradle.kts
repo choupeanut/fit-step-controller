@@ -27,6 +27,16 @@ android {
             keyAlias = "fit-step-controller-test"
             keyPassword = "fitstepcontroller"
         }
+        // The test key above is public. Release CI injects a private key from secrets;
+        // without RELEASE_KEYSTORE_PATH, local and CI builds keep using the test key.
+        System.getenv("RELEASE_KEYSTORE_PATH")?.let { keystorePath ->
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -36,7 +46,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("testApk")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("testApk")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

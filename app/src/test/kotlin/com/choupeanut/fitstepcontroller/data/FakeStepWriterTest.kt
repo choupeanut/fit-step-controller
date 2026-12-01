@@ -12,8 +12,8 @@ class FakeStepWriterTest {
         val writer = FakeStepWriter()
         val start = Instant.parse("2026-05-04T08:00:00Z")
 
-        writer.write(StepWriteInterval(start, start.plusSeconds(60), 120))
-        writer.write(StepWriteInterval(start.plusSeconds(60), start.plusSeconds(120), 130))
+        writer.writeAndVerify(StepWriteRequest(StepWriteInterval(start, start.plusSeconds(60), 120), "a"))
+        writer.writeAndVerify(StepWriteRequest(StepWriteInterval(start.plusSeconds(60), start.plusSeconds(120), 130), "b"))
 
         assertThat(writer.readTotal(start, start.plusSeconds(120))).isEqualTo(250)
     }

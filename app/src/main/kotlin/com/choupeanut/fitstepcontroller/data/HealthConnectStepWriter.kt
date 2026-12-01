@@ -76,7 +76,7 @@ class HealthConnectStepWriter(
         return response[StepsRecord.COUNT_TOTAL] ?: 0L
     }
 
-    suspend fun readRaw(start: Instant, end: Instant): List<StepsRecord> {
+    private suspend fun readRaw(start: Instant, end: Instant): List<StepsRecord> {
         return client.readRecords(
             ReadRecordsRequest(
                 recordType = StepsRecord::class,
@@ -165,20 +165,6 @@ class HealthConnectStepWriter(
         return readStepAvailability(
             rangeStart = range.first,
             rangeEnd = range.second,
-            lookback = lookback,
-            stepsPerSecond = stepsPerSecond,
-        )
-    }
-
-    /** Scans the current local day's midnight-to-now range. */
-    suspend fun readTodayMidnightAvailability(
-        now: Instant = clock(),
-        lookback: Duration = Duration.ofHours(24),
-        stepsPerSecond: Double = StepAvailabilityPlanner.FAST_STEPS_PER_SECOND,
-    ): StepAvailability? {
-        return readBackfillAvailability(
-            limitToLast12Hours = false,
-            now = now,
             lookback = lookback,
             stepsPerSecond = stepsPerSecond,
         )

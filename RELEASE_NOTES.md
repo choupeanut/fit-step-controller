@@ -1,3 +1,25 @@
+# Unreleased
+
+## Fixed
+
+- The walking foreground service now stops after completion or failure even if the speed was changed during the session. Previously it stayed alive, kept its notification, used up the Android 15 `dataSync` time quota, and its eventual timeout rewrote a completed session as failed. A completed or stopped session can no longer be marked failed.
+- Consecutive Mode 1 records now join end-to-start, so write latency and retries no longer leave gaps or compress steps into a shorter interval.
+- Health Connect permissions are re-checked whenever the app resumes, so granting or revoking access in system settings is reflected immediately. The banner no longer contradicts the permission state, and a failed permission check no longer crashes the app.
+- Added the `ACTION_SHOW_PERMISSIONS_RATIONALE` entry point that Health Connect requires on Android 13 and lower.
+- Rotation and other configuration changes keep inputs and any in-flight Mode 2 batch (state moved to a ViewModel).
+- An unparsable stride no longer silently falls back to 0.75 m. Comma decimals are accepted, and invalid targets, strides, or plans over five hours are explained and disable Start.
+- A double tap on direct entry no longer writes two records.
+- Mode 1 progress now advances in the UI. The service sent the percentage as a `Long`, the UI read it as an `Int`, and it always showed 0%.
+- Opening the keyboard no longer pans the window under the status bar (`adjustResize`).
+- Failed sessions show a Chinese label, and the banner reports completion.
+
+## Changed
+
+- The notification is in Traditional Chinese, opens the app when tapped, and uses a paw icon. The launcher icon supports Android 13+ themed icons.
+- Edge-to-edge layout with IME padding. The Mode 2 card now matches the theme instead of the baseline lavender, and times show as `HH:mm`.
+- CI runs lint, uses a read-only token except in the tag-only release job, checks the tag against `versionName`, publishes the matching `RELEASE_NOTES.md` section, and can sign releases with a private key from repository secrets. Actions are pinned to commit SHAs, and Dependabot is enabled.
+- Removed unused legacy code. `FakeStepWriter` moved to the test source set.
+
 # v1.2.1
 
 ## Fixed

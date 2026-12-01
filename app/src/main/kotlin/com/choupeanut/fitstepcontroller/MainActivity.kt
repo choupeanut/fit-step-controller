@@ -1,35 +1,36 @@
 package com.choupeanut.fitstepcontroller
 
 import android.Manifest
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.CheckCircle
@@ -39,82 +40,64 @@ import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.health.connect.client.HealthConnectClient
-import com.choupeanut.fitstepcontroller.data.HealthConnectGateway
-import com.choupeanut.fitstepcontroller.data.HealthConnectStepWriter
-import com.choupeanut.fitstepcontroller.data.SharedPreferencesWalkingSessionStore
-import com.choupeanut.fitstepcontroller.data.StepWriteRequest
-import com.choupeanut.fitstepcontroller.domain.StepAvailability
-import com.choupeanut.fitstepcontroller.domain.StepPlanner
-import com.choupeanut.fitstepcontroller.domain.WalkingPlanInput
-import com.choupeanut.fitstepcontroller.domain.WalkingSessionState
-import com.choupeanut.fitstepcontroller.service.WalkingSessionService
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.choupeanut.fitstepcontroller.domain.StepAvailability
+import com.choupeanut.fitstepcontroller.domain.WalkingPlan
+import com.choupeanut.fitstepcontroller.service.localizedWalkingState
+import java.text.DateFormat
 import java.time.Instant
 import java.time.ZoneId
-import java.util.UUID
+import java.time.format.DateTimeFormatter
+import java.util.Date
 
-data class WalkingUiState(
-    val state: String = "Idle",
-    val writtenSteps: Long = 0,
-    val targetSteps: Long = 0,
-    val percent: Int = 0,
-    val isActive: Boolean = false,
-    val isPaused: Boolean = false,
-    val error: String? = null,
-    val currentSpeedKmh: Double = 0.0,
-    val remainingMillis: Long = 0L,
-    val estimatedEndAtMillis: Long = -1L,
-)
-
-private const val SPEED_UPDATE_THROTTLE_MILLIS = 250L
 private val QUICK_SPEEDS_KMH = (3..10).toList()
 
-private val FitStepColorScheme = androidx.compose.material3.lightColorScheme(
+private val FitStepColorScheme = lightColorScheme(
     primary = Color(0xFF176B67),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFC4EEE7),
@@ -129,6 +112,15 @@ private val FitStepColorScheme = androidx.compose.material3.lightColorScheme(
     surfaceVariant = Color(0xFFE2F0EC),
     onSurface = Color(0xFF17201E),
     onSurfaceVariant = Color(0xFF3F4A47),
+    outline = Color(0xFF6F7976),
+    outlineVariant = Color(0xFFBFC9C5),
+    // Material3 1.2 cards, menus and bars read these roles; without them they fall
+    // back to the baseline lavender palette, which clashes with the teal theme.
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8F4EF),
+    surfaceContainer = Color(0xFFF2EEE9),
+    surfaceContainerHigh = Color(0xFFECE8E3),
+    surfaceContainerHighest = Color(0xFFE6E2DD),
 )
 
 private enum class AppSection(val label: String) {
@@ -138,6 +130,11 @@ private enum class AppSection(val label: String) {
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The theme is always light, so keep dark system-bar icons even in system dark mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         setContent {
             FitStepApp(activity = this)
@@ -147,147 +144,16 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FitStepApp(activity: ComponentActivity) {
-    val scope = rememberCoroutineScope()
-    val healthGateway = remember { HealthConnectGateway(activity) }
-    val planner = remember { StepPlanner() }
-    val walkingStore = remember { SharedPreferencesWalkingSessionStore(activity) }
+private fun FitStepApp(activity: ComponentActivity, vm: FitStepViewModel = viewModel()) {
+    var selectedSection by rememberSaveable { mutableStateOf(AppSection.WALKING) }
+    var showAdvancedDirect by rememberSaveable { mutableStateOf(false) }
 
-    var hasHealthPermission by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("請先設定 Health Connect 權限") }
-    var speed by remember { mutableStateOf(5.0) }
-    var stride by remember { mutableStateOf("0.75") }
-    var walkTarget by remember { mutableStateOf("1000") }
-    var directSteps by remember { mutableStateOf("500") }
-    var directStatus by remember { mutableStateOf("尚未執行") }
-    var walkingUiState by remember { mutableStateOf(WalkingUiState()) }
-    var isSpeedDragging by remember { mutableStateOf(false) }
-    var speedDispatchJob by remember { mutableStateOf<Job?>(null) }
-    var lastSpeedDispatchAt by remember { mutableStateOf(0L) }
-    var availability by remember { mutableStateOf<StepAvailability?>(null) }
-    var availabilityStatus by remember { mutableStateOf("尚未掃描") }
-    var availabilityScanning by remember { mutableStateOf(false) }
-    var backfillSteps by remember { mutableStateOf("1000") }
-    var limitToLast12Hours by rememberSaveable { mutableStateOf(true) }
-    var selectedSection by remember { mutableStateOf(AppSection.WALKING) }
-
-    val healthPermissionLauncher = rememberLauncherForActivityResult(healthGateway.permissionContract()) { granted ->
-        hasHealthPermission = granted.containsAll(healthGateway.permissions)
-        status = if (hasHealthPermission) "Health Connect 權限已啟用" else "需要 Health Connect 權限"
+    val healthPermissionLauncher = rememberLauncherForActivityResult(vm.healthPermissionContract()) { granted ->
+        vm.onPermissionResult(granted)
     }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    suspend fun scanAvailability() {
-        if (!hasHealthPermission || availabilityScanning) return
-        availabilityScanning = true
-        try {
-            runCatching {
-                HealthConnectStepWriter(
-                    client = healthGateway.client(),
-                    appPackageName = activity.packageName,
-                ).readBackfillAvailability(limitToLast12Hours = limitToLast12Hours)
-            }.onSuccess { result ->
-                availability = result
-                availabilityStatus = if (result == null) {
-                    "今日可掃描時段從本地 00:00 開始"
-                } else {
-                    "已找到 ${result.availableWindows.size} 個可用空檔"
-                }
-            }.onFailure { failure ->
-                availabilityStatus = failure.message ?: "無法讀取 Health Connect 步數"
-                status = availabilityStatus
-            }
-        } finally {
-            availabilityScanning = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (healthGateway.status() == HealthConnectClient.SDK_AVAILABLE) {
-            hasHealthPermission = healthGateway.hasPermissions()
-        }
-        walkingStore.load()?.let { persisted ->
-            val remainingMillis = (
-                (persisted.plan.targetSteps - persisted.confirmedSteps).coerceAtLeast(0L) /
-                    persisted.plan.stepsPerSecond * 1_000.0
-                ).toLong().coerceAtLeast(0L)
-            walkingUiState = WalkingUiState(
-                state = persisted.state.name,
-                writtenSteps = persisted.confirmedSteps,
-                targetSteps = persisted.plan.targetSteps,
-                percent = (persisted.confirmedSteps * 100 / persisted.plan.targetSteps).toInt().coerceIn(0, 100),
-                isActive = persisted.state == WalkingSessionState.RUNNING ||
-                    persisted.state == WalkingSessionState.PAUSED,
-                isPaused = persisted.state == WalkingSessionState.PAUSED,
-                error = persisted.error,
-                currentSpeedKmh = persisted.plan.speedKmh,
-                remainingMillis = remainingMillis,
-                estimatedEndAtMillis = if (persisted.state == WalkingSessionState.RUNNING) {
-                    System.currentTimeMillis() + remainingMillis
-                } else {
-                    -1L
-                },
-            )
-            speed = persisted.plan.speedKmh
-        }
-    }
-
-    LaunchedEffect(hasHealthPermission, limitToLast12Hours) {
-        if (hasHealthPermission) scanAvailability()
-    }
-
-    DisposableEffect(hasHealthPermission, limitToLast12Hours) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && hasHealthPermission) {
-                scope.launch { scanAvailability() }
-            }
-        }
-        activity.lifecycle.addObserver(observer)
-        onDispose { activity.lifecycle.removeObserver(observer) }
-    }
-
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action != WalkingSessionService.ACTION_PROGRESS) return
-                val target = intent.getLongExtra(WalkingSessionService.EXTRA_TARGET_STEPS, 0L)
-                val written = intent.getLongExtra(WalkingSessionService.EXTRA_WRITTEN_STEPS, 0L)
-                val progressState = intent.getStringExtra(WalkingSessionService.EXTRA_STATE) ?: "Running"
-                val percent = intent.getIntExtra(WalkingSessionService.EXTRA_PERCENT, 0)
-                val isPaused = intent.getBooleanExtra(WalkingSessionService.EXTRA_PAUSED, false)
-                val error = intent.getStringExtra(WalkingSessionService.EXTRA_ERROR)
-                val currentSpeed = intent.getDoubleExtra(
-                    WalkingSessionService.EXTRA_CURRENT_SPEED_KMH,
-                    speed,
-                )
-                val remainingMillis = intent.getLongExtra(WalkingSessionService.EXTRA_REMAINING_MILLIS, 0L)
-                val estimatedEndAt = intent.getLongExtra(WalkingSessionService.EXTRA_ESTIMATED_END_AT, -1L)
-                walkingUiState = WalkingUiState(
-                    state = progressState,
-                    writtenSteps = written,
-                    targetSteps = target,
-                    percent = percent,
-                    isActive = progressState.equals("RUNNING", ignoreCase = true) ||
-                        progressState.equals("PAUSED", ignoreCase = true) ||
-                        progressState.equals("STARTING", ignoreCase = true),
-                    isPaused = isPaused,
-                    error = error,
-                    currentSpeedKmh = currentSpeed,
-                    remainingMillis = remainingMillis,
-                    estimatedEndAtMillis = estimatedEndAt,
-                )
-                // A service progress broadcast can arrive while the user is still
-                // dragging. Do not overwrite the gesture's local value mid-drag.
-                if (currentSpeed > 0.0 && !isSpeedDragging) speed = currentSpeed
-                if (error != null) status = error
-            }
-        }
-        val filter = IntentFilter(WalkingSessionService.ACTION_PROGRESS)
-        ContextCompat.registerReceiver(activity, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            activity.unregisterReceiver(receiver)
-        }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
 
     MaterialTheme(colorScheme = FitStepColorScheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -309,7 +175,7 @@ private fun FitStepApp(activity: ComponentActivity) {
                 },
                 bottomBar = {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        AppSection.values().forEach { section ->
+                        AppSection.entries.forEach { section ->
                             NavigationBarItem(
                                 selected = selectedSection == section,
                                 onClick = { selectedSection = section },
@@ -320,7 +186,7 @@ private fun FitStepApp(activity: ComponentActivity) {
                                         } else {
                                             Icons.Default.Sync
                                         },
-                                        contentDescription = section.label,
+                                        contentDescription = null,
                                     )
                                 },
                                 label = { Text(section.label) },
@@ -336,15 +202,18 @@ private fun FitStepApp(activity: ComponentActivity) {
                 Column(
                     modifier = Modifier
                         .padding(padding)
+                        .consumeWindowInsets(padding)
+                        .imePadding()
                         .fillMaxSize(),
                 ) {
                     HealthStatusBanner(
-                        hasHealthPermission = hasHealthPermission,
-                        status = status,
+                        hasHealthPermission = vm.hasHealthPermission,
+                        status = vm.status,
                         onHealthConnect = {
-                            when (healthGateway.status()) {
-                                HealthConnectClient.SDK_AVAILABLE -> healthPermissionLauncher.launch(healthGateway.permissions)
-                                else -> activity.startActivity(healthGateway.installIntent())
+                            if (vm.isHealthConnectAvailable()) {
+                                healthPermissionLauncher.launch(vm.healthPermissions)
+                            } else {
+                                activity.startActivity(vm.healthConnectInstallIntent())
                             }
                         },
                     )
@@ -357,178 +226,40 @@ private fun FitStepApp(activity: ComponentActivity) {
                     ) {
                         when (selectedSection) {
                             AppSection.WALKING -> ModeWalkingCard(
-                                speed = speed,
-                                onSpeedChange = { value ->
-                                    isSpeedDragging = true
-                                    speed = value
-                                    if (walkingUiState.isActive && !walkingUiState.isPaused) {
-                                        val now = SystemClock.elapsedRealtime()
-                                        val elapsed = now - lastSpeedDispatchAt
-                                        val dispatch = {
-                                            speedDispatchJob?.cancel()
-                                            lastSpeedDispatchAt = SystemClock.elapsedRealtime()
-                                            activity.startService(
-                                                WalkingSessionService.updateSpeedIntent(activity, value)
-                                            )
-                                        }
-                                        if (elapsed >= SPEED_UPDATE_THROTTLE_MILLIS) {
-                                            dispatch()
-                                        } else {
-                                            speedDispatchJob?.cancel()
-                                            speedDispatchJob = scope.launch {
-                                                delay(SPEED_UPDATE_THROTTLE_MILLIS - elapsed)
-                                                dispatch()
-                                            }
-                                        }
-                                    }
-                                },
-                                onSpeedChangeFinished = { finalSpeed ->
-                                    if (walkingUiState.isActive && !walkingUiState.isPaused) {
-                                        speedDispatchJob?.cancel()
-                                        lastSpeedDispatchAt = SystemClock.elapsedRealtime()
-                                        activity.startService(
-                                            WalkingSessionService.updateSpeedIntent(activity, finalSpeed)
-                                        )
-                                    }
-                                    isSpeedDragging = false
-                                },
-                                target = walkTarget,
-                                onTargetChange = { walkTarget = it },
-                                stride = stride,
-                                onStrideChange = { stride = it },
-                                planner = planner,
-                                enabled = hasHealthPermission,
-                                walkingUiState = walkingUiState,
+                                speed = vm.speed,
+                                onSpeedChange = vm::onSpeedChange,
+                                onSpeedChangeFinished = vm::onSpeedChangeFinished,
+                                target = vm.walkTarget,
+                                onTargetChange = vm::onWalkTargetChange,
+                                stride = vm.stride,
+                                onStrideChange = { vm.stride = it },
+                                plan = vm.walkingPlan,
+                                enabled = vm.hasHealthPermission,
+                                walkingUiState = vm.walkingUiState,
                                 onStart = {
-                                    val target = walkTarget.toLongOrNull() ?: 0
-                                    val strideMeters = stride.toDoubleOrNull() ?: 0.75
-                                    val plan = runCatching {
-                                        planner.createWalkingPlan(WalkingPlanInput(speed, target, strideMeters))
-                                    }.getOrElse {
-                                        status = it.message ?: "步行計畫無效"
-                                        return@ModeWalkingCard
-                                    }
                                     if (Build.VERSION.SDK_INT >= 33) {
                                         notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
-                                    val intent = WalkingSessionService.startIntent(activity, plan.speedKmh, plan.targetSteps, plan.strideMeters)
-                                    ContextCompat.startForegroundService(activity, intent)
-                                    walkingUiState = WalkingUiState(
-                                        state = "Starting",
-                                        writtenSteps = 0,
-                                        targetSteps = plan.targetSteps,
-                                        percent = 0,
-                                        isActive = true,
-                                        isPaused = false,
-                                        currentSpeedKmh = plan.speedKmh,
-                                        remainingMillis = plan.duration.toMillis(),
-                                        estimatedEndAtMillis = System.currentTimeMillis() + plan.duration.toMillis(),
-                                    )
-                                    status = "Mode 1 已開始：目標 ${plan.targetSteps} 步"
+                                    vm.startWalking()
                                 },
-                                onPause = {
-                                    activity.startService(WalkingSessionService.pauseIntent(activity))
-                                    walkingUiState = walkingUiState.copy(state = "Paused", isPaused = true)
-                                    status = "Mode 1 已暫停"
-                                },
-                                onResume = {
-                                    activity.startService(WalkingSessionService.resumeIntent(activity))
-                                    walkingUiState = walkingUiState.copy(state = "Running", isPaused = false)
-                                    status = "Mode 1 已繼續"
-                                },
-                                onStop = {
-                                    activity.startService(WalkingSessionService.stopIntent(activity))
-                                    walkingUiState = WalkingUiState(state = "Stopped")
-                                    status = "Mode 1 已停止"
-                                },
+                                onPause = vm::pauseWalking,
+                                onResume = vm::resumeWalking,
+                                onStop = vm::stopWalking,
                             )
 
                             AppSection.BACKFILL -> {
                                 ModeBackfillCard(
-                                    enabled = hasHealthPermission,
-                                    steps = backfillSteps,
-                                    onStepsChange = { backfillSteps = it.filter(Char::isDigit) },
-                                    limitToLast12Hours = limitToLast12Hours,
-                                    onLimitToLast12HoursChange = { checked ->
-                                        limitToLast12Hours = checked
-                                        availability = null
-                                        availabilityStatus = "補步範圍已變更，正在重新掃描"
-                                    },
-                                    availability = availability,
-                                    status = availabilityStatus,
-                                    scanning = availabilityScanning,
-                                    onRefresh = { scope.launch { scanAvailability() } },
-                                    onWrite = {
-                                        val requested = backfillSteps.toLongOrNull() ?: 0L
-                                        val current = availability
-                                        if (requested <= 0L) {
-                                            availabilityStatus = "請輸入大於 0 的步數"
-                                            status = availabilityStatus
-                                            return@ModeBackfillCard
-                                        }
-                                        if (current == null) {
-                                            availabilityStatus = if (limitToLast12Hours) {
-                                                "尚未取得今天內最近 12 小時空檔，請先重新掃描"
-                                            } else {
-                                                "尚未取得今日空檔，請先重新掃描"
-                                            }
-                                            status = availabilityStatus
-                                            return@ModeBackfillCard
-                                        }
-                                        if (requested > current.maxSteps) {
-                                            availabilityStatus = "要求 $requested 步，超過目前上限 ${current.maxSteps} 步"
-                                            status = availabilityStatus
-                                            return@ModeBackfillCard
-                                        }
-                                        availabilityScanning = true
-                                        scope.launch {
-                                            try {
-                                                runCatching {
-                                                    val writer = HealthConnectStepWriter(
-                                                        client = healthGateway.client(),
-                                                        appPackageName = activity.packageName,
-                                                    )
-                                                    // Re-scan immediately before planning writes so a new
-                                                    // record from another source cannot be overwritten.
-                                                    val fresh = writer.readBackfillAvailability(
-                                                        limitToLast12Hours = limitToLast12Hours,
-                                                    ) ?: error(
-                                                        if (limitToLast12Hours) {
-                                                            "今天內最近 12 小時尚無可掃描時段"
-                                                        } else {
-                                                            "今日可掃描時段從本地 00:00 開始"
-                                                        },
-                                                    )
-                                                    availability = fresh
-                                                    require(requested <= fresh.maxSteps) {
-                                                        "要求 $requested 步，超過重新掃描後的上限 ${fresh.maxSteps} 步"
-                                                    }
-                                                    writer.backfillAvailableSteps(
-                                                        rangeStart = fresh.rangeStart,
-                                                        rangeEnd = fresh.rangeEnd,
-                                                        requestedSteps = requested,
-                                                        batchId = "mode2:${UUID.randomUUID()}",
-                                                    )
-                                                }.onSuccess { result ->
-                                                    availability = result.finalAvailability
-                                                    val message = if (result.completed) {
-                                                        "Mode 2 已在 ${result.allocations.size} 個空檔寫入 ${result.writtenSteps} 步"
-                                                    } else {
-                                                        "Mode 2 已寫入 ${result.writtenSteps}/${result.requestedSteps} 步；${result.failure ?: "尚未完成"}"
-                                                    }
-                                                    availabilityStatus = message
-                                                    status = message
-                                                }.onFailure { failure ->
-                                                    availabilityStatus = failure.message ?: "Mode 2 補步失敗"
-                                                    status = availabilityStatus
-                                                }
-                                            } finally {
-                                                availabilityScanning = false
-                                            }
-                                        }
-                                    },
+                                    enabled = vm.hasHealthPermission,
+                                    steps = vm.backfillSteps,
+                                    onStepsChange = vm::onBackfillStepsChange,
+                                    limitToLast12Hours = vm.limitToLast12Hours,
+                                    onLimitToLast12HoursChange = vm::onLimitToLast12HoursChange,
+                                    availability = vm.availability,
+                                    status = vm.availabilityStatus,
+                                    scanning = vm.availabilityScanning,
+                                    onRefresh = vm::scanAvailability,
+                                    onWrite = vm::backfill,
                                 )
-                                var showAdvancedDirect by remember { mutableStateOf(false) }
                                 OutlinedButton(
                                     onClick = { showAdvancedDirect = !showAdvancedDirect },
                                     modifier = Modifier.fillMaxWidth(),
@@ -542,44 +273,11 @@ private fun FitStepApp(activity: ComponentActivity) {
                                 }
                                 if (showAdvancedDirect) {
                                     ModeDirectCard(
-                                        steps = directSteps,
-                                        onStepsChange = { directSteps = it.filter(Char::isDigit) },
-                                        enabled = hasHealthPermission,
-                                        directStatus = directStatus,
-                                        onWrite = {
-                                            val steps = directSteps.toLongOrNull() ?: 0
-                                            if (steps <= 0) {
-                                                directStatus = "請輸入大於 0 的步數"
-                                                status = directStatus
-                                                return@ModeDirectCard
-                                            }
-                                            directStatus = "正在將 $steps 步寫入 Health Connect…"
-                                            status = directStatus
-                                            scope.launch {
-                                                runCatching {
-                                                    val writer = HealthConnectStepWriter(
-                                                        client = healthGateway.client(),
-                                                        appPackageName = activity.packageName,
-                                                    )
-                                                    val interval = planner.directInterval(steps, Instant.now())
-                                                    val result = writer.writeAndVerify(
-                                                        StepWriteRequest(
-                                                            interval = interval,
-                                                            clientRecordId = "direct:${UUID.randomUUID()}",
-                                                        )
-                                                    )
-                                                    check(result.verified) { "Health Connect 紀錄驗證失敗" }
-                                                    "已要求 $steps 步；App 讀到 ${result.exactRecordCount} 筆紀錄，區間彙總 ${result.aggregateSteps ?: "無資料"} 步"
-                                                }.onFailure {
-                                                    val message = it.message ?: "直接寫入失敗"
-                                                    directStatus = message
-                                                    status = message
-                                                }.onSuccess { message ->
-                                                    directStatus = message
-                                                    status = message
-                                                }
-                                            }
-                                        },
+                                        steps = vm.directSteps,
+                                        onStepsChange = vm::onDirectStepsChange,
+                                        enabled = vm.hasHealthPermission && !vm.directWriting,
+                                        directStatus = vm.directStatus,
+                                        onWrite = vm::directWrite,
                                     )
                                 }
                             }
@@ -590,6 +288,13 @@ private fun FitStepApp(activity: ComponentActivity) {
         }
     }
 }
+
+/** Shared container for the two mode cards so they read as one design. */
+@Composable
+private fun modeCardColors(): CardColors =
+    CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+private val ModeCardShape = RoundedCornerShape(22.dp)
 
 @Composable
 private fun HealthStatusBanner(
@@ -647,7 +352,7 @@ private fun ModeWalkingCard(
     onTargetChange: (String) -> Unit,
     stride: String,
     onStrideChange: (String) -> Unit,
-    planner: StepPlanner,
+    plan: Result<WalkingPlan>,
     enabled: Boolean,
     walkingUiState: WalkingUiState,
     onStart: () -> Unit,
@@ -655,27 +360,21 @@ private fun ModeWalkingCard(
     onResume: () -> Unit,
     onStop: () -> Unit,
 ) {
-    var sliderValue by remember { mutableStateOf(speed.toFloat()) }
+    var sliderValue by remember { mutableFloatStateOf(speed.toFloat()) }
     var isSliderDragging by remember { mutableStateOf(false) }
 
     LaunchedEffect(speed, isSliderDragging) {
         if (!isSliderDragging) sliderValue = speed.toFloat()
     }
 
-    val preview = runCatching {
-        planner.createWalkingPlan(
-            WalkingPlanInput(
-                speedKmh = speed,
-                targetSteps = target.toLongOrNull() ?: 0,
-                strideMeters = stride.toDoubleOrNull() ?: 0.75,
-            )
-        )
-    }.getOrNull()
+    val preview = plan.getOrNull()
+    // Inputs are locked while a session runs, so only explain an invalid plan before start.
+    val planError = plan.exceptionOrNull()?.message?.takeIf { !walkingUiState.isActive }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(22.dp),
+        colors = modeCardColors(),
+        shape = ModeCardShape,
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -775,6 +474,7 @@ private fun ModeWalkingCard(
                     label = { Text("目標步數") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     enabled = !walkingUiState.isActive,
+                    isError = planError != null && (target.toLongOrNull() ?: 0L) <= 0L,
                     singleLine = true,
                 )
                 OutlinedTextField(
@@ -784,13 +484,17 @@ private fun ModeWalkingCard(
                     label = { Text("步幅（公尺）") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     enabled = !walkingUiState.isActive,
+                    isError = planError?.startsWith("步幅") == true,
                     singleLine = true,
                 )
+            }
+            if (planError != null) {
+                Text(planError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
             if (preview != null) {
                 Text(
-                    "預計完成：${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + preview.duration.toMillis()))}",
+                    "預計完成：${formatShortTime(System.currentTimeMillis() + preview.duration.toMillis())}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 preview.warnings.forEach { warning ->
@@ -824,7 +528,7 @@ private fun ModeWalkingCard(
                             val endAt = walkingUiState.estimatedEndAtMillis
                             if (endAt > 0L && !walkingUiState.isPaused) {
                                 Text(
-                                    "預計結束：${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(endAt))}",
+                                    "預計結束：${formatShortTime(endAt)}",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -836,7 +540,7 @@ private fun ModeWalkingCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onStart,
-                    enabled = enabled && !walkingUiState.isActive,
+                    enabled = enabled && !walkingUiState.isActive && preview != null && planError == null,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null)
@@ -932,17 +636,17 @@ private fun SpeedSlider(
         val thumbX = trackStart + (trackEnd - trackStart) * fraction
         drawRoundRect(
             color = inactiveColor,
-            topLeft = androidx.compose.ui.geometry.Offset(trackStart, centerY - trackHeight / 2f),
-            size = androidx.compose.ui.geometry.Size(trackEnd - trackStart, trackHeight),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
+            topLeft = Offset(trackStart, centerY - trackHeight / 2f),
+            size = Size(trackEnd - trackStart, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
         )
         drawRoundRect(
             color = activeColor,
-            topLeft = androidx.compose.ui.geometry.Offset(trackStart, centerY - trackHeight / 2f),
-            size = androidx.compose.ui.geometry.Size(thumbX - trackStart, trackHeight),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
+            topLeft = Offset(trackStart, centerY - trackHeight / 2f),
+            size = Size(thumbX - trackStart, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
         )
-        drawCircle(color = activeColor, radius = thumbRadius, center = androidx.compose.ui.geometry.Offset(thumbX, centerY))
+        drawCircle(color = activeColor, radius = thumbRadius, center = Offset(thumbX, centerY))
     }
 }
 
@@ -958,17 +662,6 @@ private fun WalkingStat(label: String, value: String, modifier: Modifier = Modif
             Text(value, style = MaterialTheme.typography.titleMedium)
         }
     }
-}
-
-private fun localizedWalkingState(state: String): String = when (state.uppercase()) {
-    "STARTING" -> "準備中"
-    "RUNNING" -> "執行中"
-    "PAUSED" -> "已暫停"
-    "STOPPED" -> "已停止"
-    "COMPLETED" -> "已完成"
-    "ERROR" -> "發生錯誤"
-    "IDLE" -> "尚未開始"
-    else -> state
 }
 
 private fun localizedPlanWarning(warning: String): String = when {
@@ -1013,7 +706,7 @@ private fun ModeBackfillCard(
         enabled && !scanning && requested in 1..window.maxSteps
     } ?: false
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = modeCardColors(), shape = ModeCardShape) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("空檔補步", style = MaterialTheme.typography.headlineSmall)
@@ -1026,12 +719,20 @@ private fun ModeBackfillCard(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = limitToLast12Hours,
-                    onCheckedChange = { checked -> onLimitToLast12HoursChange(checked) },
-                    enabled = enabled && !scanning,
-                )
+            // The whole row toggles, not just the 20dp box: larger target, one a11y node.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = limitToLast12Hours,
+                        enabled = enabled && !scanning,
+                        role = Role.Checkbox,
+                        onValueChange = onLimitToLast12HoursChange,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = limitToLast12Hours, onCheckedChange = null, enabled = enabled && !scanning)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("只從今天 00:00 後，最多往前 12 小時補送步數")
             }
             if (availability == null) {
@@ -1085,10 +786,13 @@ private fun ModeBackfillCard(
                     )
                 }
                 Text(
-                    "範圍：${formatLocalDateTime(availability.rangeStart)} – ${formatLocalDateTime(availability.rangeEnd)}",
+                    "範圍：今天 ${formatLocalTime(availability.rangeStart, HOUR_MINUTE)} – ${formatLocalTime(availability.rangeEnd, HOUR_MINUTE)}",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("最近掃描：${formatLocalDateTime(availability.scannedAt)}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "最近掃描：${formatLocalTime(availability.scannedAt, HOUR_MINUTE_SECOND)}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -1129,9 +833,14 @@ private fun formatDuration(millis: Long): String {
     return if (hours > 0L) "%dh %02dm".format(hours, minutes) else "%dm".format(minutes)
 }
 
-private fun formatLocalDateTime(instant: Instant): String {
-    return instant.atZone(ZoneId.systemDefault()).toLocalDateTime().toString().replace('T', ' ')
-}
+private val HOUR_MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val HOUR_MINUTE_SECOND: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+private fun formatLocalTime(instant: Instant, formatter: DateTimeFormatter): String =
+    instant.atZone(ZoneId.systemDefault()).format(formatter)
+
+private fun formatShortTime(epochMillis: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMillis))
 
 @Composable
 private fun ModeDirectCard(

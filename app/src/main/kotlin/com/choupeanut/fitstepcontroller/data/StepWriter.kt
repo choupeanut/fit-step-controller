@@ -11,31 +11,7 @@ interface StepWriter {
      */
     suspend fun writeAndVerify(request: StepWriteRequest): VerifiedStepWrite
 
-    /**
-     * Legacy interval-only entry point. It remains source-compatible with the service
-     * and UI while they migrate to [writeAndVerify]. The deterministic ID makes a retry
-     * of the same interval idempotent.
-     */
-    suspend fun write(interval: StepWriteInterval): StepWriteResult {
-        val result = writeAndVerify(
-            StepWriteRequest(
-                interval = interval,
-                clientRecordId = legacyClientRecordId(interval),
-            )
-        )
-        return StepWriteResult(
-            recordsWritten = result.recordsWritten,
-            requestedSteps = result.requestedSteps,
-        )
-    }
-
     suspend fun readTotal(start: Instant, end: Instant): Long
-
-    companion object {
-        private fun legacyClientRecordId(interval: StepWriteInterval): String {
-            return "legacy:${interval.start}:${interval.end}:${interval.count}"
-        }
-    }
 }
 
 data class StepWriteRequest(
@@ -70,8 +46,3 @@ data class VerifiedStepWrite(
     val verified: Boolean
         get() = exactRecordCount == requestedSteps
 }
-
-data class StepWriteResult(
-    val recordsWritten: Int,
-    val requestedSteps: Long,
-)
